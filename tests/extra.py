@@ -1,0 +1,50 @@
+from smoke import *
+t.emulate_media(reduced_motion='reduce')
+c.set_offline(True)
+reload()
+t.on("dialog",lambda a:a.accept())
+# Vergelijk de volledige dagreeks op twee onafhankelijke browserprofielen.
+c2=b.new_context(timezone_id='Europe/Amsterdam')
+t2=c2.new_page()
+t2.goto(url)
+t2.wait_for_selector('nav')
+expression='import("./quiz.js").then(m=>m.daily("2026-12-14").map(row=>row.q))'
+questions=t.evaluate(expression)
+assert len(set(questions))==10 and questions==t2.evaluate(expression)
+print('10 daily questions OK')
+# Een vaste schudvolgorde maakt alle 52 kaartposities toetsbaar.
+game(2)
+fill('number',1)
+t.evaluate('Math.random=()=>.999999')
+click('Starten')
+seen=set()
+for k in range(52):
+ card=el('.card').inner_text()
+ assert card not in seen
+ seen.add(card)
+ if k<51:click('Hoger' if k%13==12 else 'Lager')
+assert len(seen)==52 and len([s for s in seen if s.startswith('A')])==4
+print('52 cards OK')
+click('Gelijk')
+t.wait_for_selector('text=Opnieuw spelen')
+click('Terug')
+# Controleer of een geheime rol na verbergen door een PIN wordt afgeschermd.
+menu(4)
+click('Privacy en back-up')
+fill('pin','1234')
+click('Pincode instellen')
+fill('unlock','1234')
+click('Ontgrendelen')
+t.wait_for_selector('nav')
+start(1)
+click('Bekijk geheim')
+t.evaluate('''Object.defineProperty(document,"hidden",{value:true,configurable:true});document.dispatchEvent(new Event("visibilitychange"))''')
+t.evaluate('''Object.defineProperty(document,"hidden",{value:false,configurable:true});document.dispatchEvent(new Event("visibilitychange"))''')
+assert el('dialog').is_visible()
+fill('resume','1234')
+click('Ontgrendelen')
+el('dialog').wait_for(state='detached')
+click('Verbergen')
+assert 'Speler 2' in txt()
+assert not errors
+print('PIN simulated background OK')
