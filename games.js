@@ -1,3 +1,4 @@
+import { glyph } from "./glyphs.js";
 import {
   $,
   main,
@@ -6,7 +7,6 @@ import {
   num,
   checked,
   names,
-  day,
   stamp,
   range,
   d,
@@ -33,34 +33,47 @@ import { group } from "./group.js";
 import { quiz, topics } from "./quiz.js";
 import { arcade } from "./arcade.js";
 export let playing = false;
-let frame,
-  active,
-  hidden = 0,
-  offset = 0;
+let frame = null, active, pausedAt = null, offset = 0;
+function unschedule() {
+  if (frame !== null) cancelAnimationFrame(frame);
+  frame = null;
+}
 export function stop() {
-  cancelAnimationFrame(frame);
+  unschedule();
   active = null;
   playing = false;
-  document.body.classList.remove("game");
+  pausedAt = null;
+  document.body.classList.remove("game", "in-round");
+  delete document.body.dataset.game;
   quiet(false);
 }
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) {
-    hidden = performance.now();
-    cancelAnimationFrame(frame);
-  } else if (active && !$("dialog")) resume();
-});
-function resume() {
-  if (!active || !hidden) return;
-  offset += performance.now() - hidden;
-  hidden = 0;
-  frame = requestAnimationFrame(loop);
+function pause() {
+  if (!active || pausedAt !== null) return;
+  pausedAt = performance.now();
+  unschedule();
+  active.onPause?.();
 }
+function resume() {
+  if (!active || pausedAt === null || document.hidden || $("dialog")) return;
+  offset += performance.now() - pausedAt;
+  pausedAt = null;
+  active.onResume?.();
+  schedule();
+}
+document.addEventListener("visibilitychange", () => document.hidden ? pause() : resume());
+window.addEventListener("pagehide", pause);
+window.addEventListener("pageshow", resume);
 document.addEventListener("sessionresume", resume);
+// Geen animatielus op statische spelkaarten of tijdens het doorgeven.
+function schedule() {
+  if (frame === null && active?.tick && pausedAt === null && !document.hidden)
+    frame = requestAnimationFrame(loop);
+}
 function loop() {
-  if (!active || document.hidden || $("dialog")) return;
-  frame = requestAnimationFrame(loop);
+  frame = null;
+  if (!active || document.hidden || pausedAt !== null || $("dialog")) return;
   active.tick?.(active.now());
+  schedule();
 }
 const levels = ["Makkelijk", "Normaal", "Moeilijk"],
   customNames = {
@@ -74,9 +87,10 @@ export function setup(id, solo, back, daily = false) {
   stop();
   reset();
   document.body.classList.add("game");
+  document.body.dataset.game = id;
   const name = names[id],
     s = d.settings,
-    min = id === 1 ? 3 : [2, 3, 4, 6].includes(id) ? 1 : 2,
+    min = id === 1 ? 3 : [2, 4, 6].includes(id) ? 1 : 2,
     max = id === 7 ? 3 : 20,
     def = id === 1 ? 5 : solo ? 1 : id === 7 ? 2 : 3;
   let mode = daily ? "Daily Challenge" : modes[id][0] || "",
@@ -89,7 +103,7 @@ export function setup(id, solo, back, daily = false) {
       B(F(6), back, "icon", 'aria-label="Terug"') +
       "<h1>" +
       name +
-      "</h1></div>";
+      '</h1><span class="game-mark">' + glyph(id) + "</span></div>";
   let settings =
     (id < 9
       ? '<div id="players">' +
@@ -101,7 +115,7 @@ export function setup(id, solo, back, daily = false) {
             "Vrienden",
             ...d.groups.map((g) => "Groep · " + g.name),
           ],
-          s.quick || !d.friends.length ? "Quick Play" : "Vrienden",
+          solo || s.quick || !d.friends.length ? "Quick Play" : "Vrienden",
         ) +
         '<div id="quick">' +
         I(
@@ -109,7 +123,7 @@ export function setup(id, solo, back, daily = false) {
           "number",
           def,
           "number",
-          'min="' + min + '" max="' + max + '"',
+          'inputmode="numeric" min="' + min + '" max="' + max + '"',
         ) +
         '</div><div id="friends">' +
         d.friends.map((f, i) => check(f, "p" + i)).join("") +
@@ -164,7 +178,7 @@ export function setup(id, solo, back, daily = false) {
       break;
     case 1:
       settings +=
-        I("Aantal Undercovers", "spies", 1, "number", "min=1 max=9") +
+        I("Aantal Undercovers", "spies", 1, "number", "min=1 max=9 inputmode=numeric") +
         check("Mr. White", "white") +
         S("Woorden", "category", [
           "Alles",
@@ -179,6 +193,11 @@ export function setup(id, solo, back, daily = false) {
           "Spelers",
           ...d.wheels.map((w) => "Opgeslagen · " + w.name),
         ]) +
+        B("Opgeslagen rad verwijderen", async () => {
+          const index = $("#wheel").selectedIndex - 2;
+          if (index >= 0 && confirm("Rad ‘" + d.wheels[index].name + "’ verwijderen?") &&
+              await save(x => x.wheels.splice(index, 1))) again();
+        }, "danger", 'id="delete-wheel"') +
         '<div id="bounds">' +
         row(I("Min", "low", 1, "number"), I("Max", "high", 10, "number")) +
         "</div>" +
@@ -211,7 +230,7 @@ export function setup(id, solo, back, daily = false) {
   display(
     head() +
       box(
-        "<p>" +
+        '<p class="rules">' +
           rules[id] +
           "</p>" +
           (modes[id].length ? S("Modus", "mode", modes[id], mode) : "") +
@@ -227,14 +246,15 @@ export function setup(id, solo, back, daily = false) {
                 let t = val(k);
                 if (
                   !t ||
-                  d.custom[k].includes(t) ||
+                  d.custom[k].some(v => v.toLowerCase() === t.toLowerCase()) ||
+                  (k === "cats" && cats.some(v => v.toLowerCase() === t.toLowerCase())) ||
                   (k === "words" &&
                     (t.split("/").length !== 2 ||
                       new Set(
                         t
                           .toLowerCase()
                           .split("/")
-                          .map((a) => a.trim())
+                          .map((a) => a.normalize("NFD").replace(/\p{M}/gu, "").trim())
                           .filter(Boolean),
                       ).size !== 2))
                 )
@@ -244,7 +264,7 @@ export function setup(id, solo, back, daily = false) {
               d.custom[k]
                 .map((t, i) =>
                   B(E(t) + " ×", async () => {
-                    if (await save((x) => x.custom[k].splice(i, 1))) again();
+                    if (confirm("Dit item verwijderen?") && await save((x) => x.custom[k].splice(i, 1))) again();
                   }),
                 )
                 .join(""),
@@ -260,6 +280,7 @@ export function setup(id, solo, back, daily = false) {
     hide("quick", val("source") !== "Quick Play");
     hide("friends", val("source") !== "Vrienden");
     hide("players", id === 3 && val("wheel") !== "Spelers");
+    hide("delete-wheel", ($("#wheel")?.selectedIndex ?? 0) < 2);
     hide("bounds", val("wheel") !== "Getallen");
     hide("topics", mode === "Daily Challenge");
     hide("timer", ["Daily Challenge", "Speedrun"].includes(mode));
@@ -276,7 +297,7 @@ export function setup(id, solo, back, daily = false) {
           ? [...d.groups[groupIndex].who]
           : val("source") === "Vrienden"
             ? d.friends.filter((_, i) => checked("p" + i))
-            : Number.isInteger(n) && n >= min && n <= max
+            : /^\d+$/.test(val("number")) && Number.isInteger(n) && n >= min && n <= max
               ? range(n).map((i) => "Speler " + (i + 1))
               : [];
     if (
@@ -289,7 +310,7 @@ export function setup(id, solo, back, daily = false) {
       white = checked("white");
     if (
       id === 1 &&
-      (!Number.isInteger(spies) ||
+      (!/^\d+$/.test(val("spies")) || !Number.isInteger(spies) ||
         spies < 1 ||
         2 * (spies + Number(white)) >= players.length)
     )
@@ -299,8 +320,7 @@ export function setup(id, solo, back, daily = false) {
     if (
       id === 3 &&
       val("wheel") === "Getallen" &&
-      (!val("low") ||
-        !val("high") ||
+      (!["low","high"].every(k => /^-?\d+$/.test(val(k))) ||
         ![num("low"), num("high")].every(Number.isSafeInteger) ||
         num("low") >= num("high") ||
         num("high") - num("low") > 99 ||
@@ -333,19 +353,27 @@ export function setup(id, solo, back, daily = false) {
       multi: checked("multi"),
       skin: ["#c5e68a", "#75dfff", "#ffba60"][$("#skin")?.selectedIndex || 0],
     };
-    let begin = performance.now(),
-      done = false;
+    const begin = performance.now();
+    let done = false, callback = null, playStart = 0;
+    document.body.classList.add("in-round");
+    main.classList.remove("enter");
     offset = 0;
     playing = true;
     const g = (active = {
       ...cfg,
-      now: () => performance.now() - begin - offset,
+      now: () => (pausedAt ?? performance.now()) - begin - offset,
+      beginPlay() { playStart = g.now(); },
       rounds: 0,
       show,
       finish,
       wait,
       timer,
-      tick: null,
+      get tick() { return callback; },
+      set tick(fn) {
+        callback = fn;
+        if (fn) schedule();
+        else if (active === g) unschedule();
+      },
     });
     function leave() {
       let at = performance.now(),
@@ -384,15 +412,20 @@ export function setup(id, solo, back, daily = false) {
         }
       };
     }
-    function timer(sec, f) {
+    function timer(sec, f, audible = true) {
       let until = g.now() + sec * 1000,
         last = -1;
       g.tick = (t) => {
         let left = Math.max(0, Math.ceil((until - t) / 1000));
         if (last !== left) {
           last = left;
-          if ($("#clock")) $("#clock").textContent = left + " s";
-          if (left <= 3) {
+          const clock = $("#clock");
+          if (clock) {
+            clock.textContent = left + " s";
+            clock.classList.toggle("urgent", left <= 3);
+            clock.style.setProperty("--remaining", left / sec);
+          }
+          if (left <= 3 && audible) {
             tone(680 - left * 75, 0.13);
             buzz();
           }
@@ -414,7 +447,8 @@ export function setup(id, solo, back, daily = false) {
     ) {
       if (done || active !== g) return;
       done = true;
-      cancelAnimationFrame(frame);
+      unschedule();
+      g.onResume = g.onPause = null;
       quiet(false);
       g.tick = null;
       let key = name + (mode ? " · " + mode : ""),
@@ -422,18 +456,26 @@ export function setup(id, solo, back, daily = false) {
           ...stamp(),
           id,
           mode,
-          seconds: Math.floor(g.now() / 1000),
+          seconds: Math.max(0, Math.floor((g.now() - playStart) / 1000)),
           rounds: g.rounds,
           result: [6, 8].includes(id) ? "" : result,
         },
         record = false;
+      const unlocked = [11,14,15,16].includes(id)
+        ? [5,15].flatMap((n,i) => score >= n && !Object.entries(d.records).some(
+          ([k,v])=> k.startsWith(name + " ·") && v >= n) ? [i ? "Zon" : "Oceaan"] : [])
+        : [];
       if (score != null && (score > 0 || lower)) extra[key] = score;
       main.querySelectorAll("button").forEach((b) => (b.disabled = true));
       main
         .querySelectorAll(".stage")
         .forEach((el) => (el.style.pointerEvents = "none"));
+      let committing = false;
       async function commit() {
-        let ok = await save((x) => {
+        if (committing || active !== g) return;
+        committing = true;
+        record = false;
+        const ok = await save((x) => {
           x.logs.push(log);
           for (let [k, v] of Object.entries(extra))
             if (
@@ -444,19 +486,20 @@ export function setup(id, solo, back, daily = false) {
               record = true;
             }
         });
+        committing = false;
         if (active !== g) return;
         reset();
         if (!ok) {
           display(
-            B("Opnieuw opslaan", commit) + B("Zonder opslaan afsluiten", back),
+            '<p>De uitslag is nog niet bewaard.</p>' + B("Opnieuw opslaan", commit) + B("Zonder opslaan afsluiten", back),
           );
           return;
         }
         stop();
-        fx(record ? "record" : "end");
+        fx(record ? "record" : id === 7 && score !== null ? "good" : "end");
         buzz(65);
         display(
-          '<div class="center"><h1>' +
+          '<div class="center results' + (id === 7 && score !== null ? ' match' : '') + '"><span class="game-mark">' + glyph(id) + '</span><h1>' +
             name +
             "</h1>" +
             box(
@@ -466,9 +509,10 @@ export function setup(id, solo, back, daily = false) {
                 E(result) +
                 "</h3>" +
                 more +
+                (unlocked.length ? "<p>Skin vrijgespeeld · " + unlocked.join(" &amp; ") + "</p>" : "") +
                 "<small>" +
                 log.rounds +
-                " ronde(s) · " +
+                (log.rounds === 1 ? " ronde · " : " rondes · ") +
                 log.seconds +
                 " s</small>",
             ) +
@@ -484,6 +528,5 @@ export function setup(id, solo, back, daily = false) {
     if (id < 9) group(g);
     else if (id === 9) quiz(g);
     else arcade(g);
-    if (active === g && !done) frame = requestAnimationFrame(loop);
   }
 }
