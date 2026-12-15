@@ -29,6 +29,33 @@ const big = (s) => '<div class="big">' + E(s) + "</div>",
       .trim()
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "");
+// Per spel één stapel, ook wanneer iemand overslaat of opnieuw begint.
+const piles = new Map();
+function promptFrom(key, items) {
+  const identity = JSON.stringify(items);
+  let pile = piles.get(key);
+  if (!pile || pile.identity !== identity || !pile.cards.length) {
+    const cards = shuffle([...new Set(items)]);
+    if (cards.length > 1 && cards.at(-1) === pile?.last) {
+      const i = cards.length - 1;
+      [cards[0], cards[i]] = [cards[i], cards[0]];
+    }
+    pile = { identity, cards };
+    piles.set(key, pile);
+  }
+  pile.last = pile.cards.pop();
+  return pile.last;
+}
+function enterToSubmit(input, submit) {
+  $(input).onkeydown = (event) => {
+    if (event.key === "Enter" && !event.isComposing && !event.repeat) {
+      event.preventDefault();
+      submit();
+    }
+  };
+}
+const standing = (a) =>
+  '<small style="white-space:pre-line">' + E(board(a)) + "</small>";
 export function group(g) {
   [chain, secret, cards, wheel, timing, battle, guess, minds, fun][g.id](g);
 }
@@ -39,15 +66,18 @@ function people(g) {
   return g.players.map((name) => ({ name, score: 0, alive: true }));
 }
 function chain(g) {
+  const extraTurn = "Bij een goed antwoord nog een beurt";
+  const wordKey = (s) => norm(s).replace(/[\s’'-]/gu, "");
   let a = people(g),
     turn = 0,
     letter =
       g.letter === "Willekeurig"
-        ? pick([..."ABCDEFGHIJKLMNOPRSTUVWZ"])
+        ? pick([..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"])
         : g.letter,
     used = new Set(),
     all = [...cats, ...d.custom.cats],
-    cat = pick(all),
+    cat = promptFrom("chain", all),
+    repeat = false,
     bonus = "",
     last = "";
   a.forEach((p) => (p.j = 0));
@@ -64,17 +94,22 @@ function chain(g) {
         " · " +
         letter +
         "</h2>" +
-        B(E(cat), (e) => {
-          cat = pick(all.filter((c) => c !== cat));
-          e.currentTarget.textContent = cat;
-        }) +
+        B(
+          E(cat),
+          () => {
+            cat = promptFrom("chain", all);
+            $("#category-next").textContent = cat;
+          },
+          "",
+          'id="category-next"',
+        ) +
         "<small>Tik voor een andere categorie</small>" +
         clock +
-        "<em>" +
-        E(bonus) +
-        "</em>" +
-        I("Antwoord", "word") +
-        (g.hard ? I("Uitgeroepen woorden · met komma’s", "blocked") : "") +
+        (bonus ? "<em>Bim Bam Bonus · " + E(bonus) + "</em>" : "") +
+        I("Antwoord", "word", "", "text", "maxlength=140 autocomplete=off enterkeyhint=done") +
+        (g.hard
+          ? I("Uitgeroepen woorden · met komma’s", "blocked", "", "text", "maxlength=1000 autocomplete=off")
+          : "") +
         primary("Goed", () => resolve(true)) +
         B("Fout · Jilla", () => resolve(false)) +
         "<p>" +
@@ -84,19 +119,15 @@ function chain(g) {
         "</small>" +
         B("Eindstand", () => g.finish(scores())),
     );
-    g.timer(g.seconds, () => resolve(false));
+    const deadline = g.timer(g.seconds, () => resolve(false));
+    enterToSubmit("#word", () => resolve(true));
     function resolve(ok) {
-      let w = norm(val("word"));
-      if (g.hard)
-        val("blocked")
-          .split(",")
-          .forEach((s) => used.add(norm(s)));
-      if (
-        ok &&
-        (!/^[a-z](?:.*[a-z])?$/.test(w) ||
-          w[0] !== letter.toLowerCase() ||
-          used.has(w))
-      )
+      const late = g.now() >= deadline;
+      if (late) ok = false;
+      const w = wordKey(val("word"));
+      const blocked = g.hard ? val("blocked").split(",").map(wordKey) : [];
+      for (const word of blocked) if (word) used.add(word);
+      if (ok && (!/^[a-z]+$/.test(w) || w[0] !== letter.toLowerCase() || used.has(w)))
         return toast("Kies een nieuw woord met " + letter + ".");
       let pts = 0;
       if (ok) {
@@ -122,25 +153,24 @@ function chain(g) {
         " · " +
         (ok
           ? (pts === 3 ? "Triple! " : pts === 2 ? "Double! " : "") + "+" + pts
-          : "Jilla");
+          : late ? "Tijd op · Jilla" : "Jilla");
       g.rounds++;
-      turn++;
-      cat = pick(all);
+      if (!ok || !repeat) turn++;
+      cat = promptFrom("chain", all);
       bonus =
         g.rounds % 3 === 0
-          ? "Bim Bam Bonus · " +
-            pick([
-              "Bij een goed antwoord nog een beurt",
-              "De groep mag één hint geven",
-              ...d.custom.bonus,
-            ])
+          ? pick([extraTurn, "De groep mag één hint geven", ...d.custom.bonus])
           : "";
-      if (ok && g._repeat) turn--;
-      g._repeat = bonus.includes("nog een beurt");
+      repeat = bonus === extraTurn;
       next();
     }
   }
   next();
+}
+function wordPairs(category, level) {
+  const all = words[category].split(",");
+  const start = level * (all.length >= 24 ? 8 : 4);
+  return all.slice(start, start + 8);
 }
 function secret(g) {
   let a = people(g),
@@ -150,22 +180,29 @@ function secret(g) {
     pairs =
       category === "Eigen"
         ? d.custom.words
-        : words[category].split(",").slice(g.level * 4, g.level * 4 + 8),
+        : wordPairs(category, g.level),
     [normal, other] = shuffle(
-      pick(pairs)
+      promptFrom("secret-" + category + g.level, pairs)
         .split("/")
         .map((s) => s.trim()),
     );
   a.forEach((p) => (p.role = "Burger"));
   roles.slice(0, g.spies).forEach((p) => (p.role = "Undercover"));
   if (g.white) roles[g.spies].role = "Mr. White";
-  const alive = () => a.filter((p) => p.alive),
-    pass = (p, action, label) =>
-      g.show(() =>
-        box(
-          "<p>Geef de telefoon aan</p>" + big(p.name) + primary(label, action),
-        ),
-      );
+  const alive = () => a.filter((p) => p.alive);
+  function pass(p, action, label, progress) {
+    g.onPause = null;
+    g.show(() =>
+      box(
+        "<small>" + progress + "</small><p>Geef de telefoon aan</p>" + big(p.name) +
+          primary(label, () => {
+            // Bij een PIN bewaart de afgeschermde pagina de lopende stap.
+            if (!d.pin) g.onPause = () => pass(p, action, label, progress);
+            action();
+          }),
+      ),
+    );
+  }
   function deal() {
     let p = a[idx];
     pass(
@@ -190,9 +227,11 @@ function secret(g) {
           ),
         ),
       "Bekijk geheim",
+      "Geheim " + (idx + 1) + " / " + a.length,
     );
   }
   function hints() {
+    g.onPause = null;
     let order = shuffle(alive()),
       i = 0;
     function next() {
@@ -214,6 +253,7 @@ function secret(g) {
       i = 0;
     a.forEach((p) => (p.votes = 0));
     function next() {
+      g.onPause = null;
       if (i === voters.length) {
         let max = Math.max(...options.map((p) => p.votes)),
           tie = options.filter((p) => p.votes === max);
@@ -230,22 +270,25 @@ function secret(g) {
         p.alive = false;
         g.rounds++;
         buzz();
-        return g.show(() =>
+        function guessWord() {
+          const answer = norm(val("answer"));
+          if (!answer) return toast("Vul eerst een woord in.");
+          if (answer === norm(normal)) end("Mr. White");
+          else checkWin();
+        }
+        g.show(() =>
           box(
             big(p.name) +
-              "<h2>" +
-              p.role +
-              " · uitgeschakeld</h2>" +
+              "<h2>" + p.role + " · uitgeschakeld</h2>" +
               (p.role === "Mr. White"
-                ? I("Laatste kans · burgerwoord", "answer") +
-                  primary("Raden", () =>
-                    norm(val("answer")) === norm(normal)
-                      ? end("Mr. White")
-                      : checkWin(),
-                  )
+                ? I("Laatste kans · burgerwoord", "answer", "", "text",
+                    "maxlength=140 autocomplete=off enterkeyhint=done") +
+                  primary("Raden", guessWord)
                 : primary("Verder", checkWin)),
           ),
         );
+        if (p.role === "Mr. White") enterToSubmit("#answer", guessWord);
+        return;
       }
       let p = voters[i++];
       pass(
@@ -267,6 +310,7 @@ function secret(g) {
                 .join(""),
           ),
         "Stemmen",
+        "Stem " + i + " / " + voters.length,
       );
     }
     next();
@@ -298,7 +342,7 @@ function secret(g) {
                   ? p.role === w
                   : w === "Burgers"
                     ? p.role === "Burger"
-                    : p.role !== "Burger",
+                    : p.role === "Undercover" || (p.role === "Mr. White" && p.alive),
               ),
           )
           .join("\n"),
@@ -338,18 +382,16 @@ function cards(g) {
         ([1, 2].includes(Math.floor(card / 13)) ? "#b33243" : "#16281c") +
         '">' +
         label(card) +
-        "</div><p>" +
-        msg +
+        '</div><p aria-live="polite">' +
+        (msg || "2 is laag · aas is hoog") +
         "</p>" +
         row(
           ...["Lager", "Gelijk", "Hoger"].map((t, j) =>
             B(t, () => play(j - 1), "primary"),
           ),
         ) +
-        box("<small>Gezien · " + seen.join(" ") + "</small>") +
-        '<p style="white-space:pre-line">' +
-        E(board(a)) +
-        "</p>",
+        box("<small>Gezien · " + seen.length + " / 52</small>" + seen.join(" ")) +
+        (a.length > 1 ? standing(a) : ""),
     );
   }
   function play(choice) {
@@ -372,127 +414,138 @@ function cards(g) {
   next();
 }
 function wheel(g) {
-  let saved = d.wheels[g.wheel],
-    labels =
-      saved?.labels ||
-      (g.wheel === -2
-        ? range(g.high - g.low + 1).map((i) => String(g.low + i))
-        : g.players),
-    weights = saved?.weights || labels.map(() => 1),
-    angle = 0;
+  const saved = d.wheels[g.wheel],
+    labels = saved?.labels || (g.wheel === -2
+      ? range(g.high - g.low + 1).map(i => String(g.low + i))
+      : g.players),
+    turn = Math.PI * 2;
+  let weights = saved?.weights || labels.map(() => 1);
   function read() {
-    weights = labels.map((_, i) => (val("w" + i) ? num("w" + i) : NaN));
-    let total = weights.reduce((a, b) => a + b, 0);
-    if (!Number.isFinite(total) || total <= 0 || weights.some((w) => w < 0)) {
+    weights = labels.map((_, i) => {
+      const field = val("w" + i).replace(",", ".");
+      return /^(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/i.test(field)
+        ? Number(field) : NaN;
+    });
+    const total = weights.reduce((sum, w) => sum + w, 0);
+    if (!Number.isFinite(total) || total <= 0) {
       toast("Vul geldige gewichten in, minstens één positief.");
-      return false;
+      return;
     }
-    return true;
+    const parts = [];
+    let sum = 0;
+    for (const [i, weight] of weights.entries()) {
+      if (!weight) continue;
+      const start = (sum / total) * turn;
+      sum += weight;
+      const end = (sum / total) * turn;
+      if (end - start < 1e-12) {
+        toast("Het verschil tussen de gewichten is te groot.");
+        return;
+      }
+      parts.push({ start, end, label: labels[i] });
+    }
+    return parts;
   }
   g.show(
     () =>
-      "<h2>Gewichten</h2>" +
+      "<h2>Gewichten</h2><p>Een vak met gewicht nul doet niet mee.</p>" +
       labels
-        .map((t, i) => I(E(t), "w" + i, weights[i], "number", "min=0 step=any"))
+        .map((t, i) => I(E(t), "w" + i, weights[i], "text", "inputmode=decimal"))
         .join("") +
-      I("Naam voor bewaren", "wheelname", saved?.name || "") +
+      I("Naam voor bewaren", "wheelname", saved?.name || "", "text", "maxlength=60") +
       B("Rad opslaan", async () => {
-        let name = val("wheelname");
+        const name = val("wheelname");
         if (!name) return toast("Geef het rad een naam.");
-        if (
-          read() &&
-          (await save((x) => {
-            x.wheels = x.wheels.filter((w) => w.name !== name);
-            x.wheels.push({ name, weights, labels });
-          }))
-        )
-          toast("Rad bewaard.");
+        if (!read()) return;
+        if (d.wheels.some(w => w.name === name) &&
+            !confirm("Het opgeslagen rad ‘" + name + "’ vervangen?")) return;
+        if (await save((x) => {
+          x.wheels = x.wheels.filter((w) => w.name !== name);
+          x.wheels.push({ name, weights, labels });
+        })) toast("Rad bewaard.");
       }) +
       primary("Naar rad", () => {
-        if (read()) rad();
+        const parts = read();
+        if (parts) rad(parts);
       }),
   );
-  function rad() {
-    let sum = weights.reduce((a, b) => a + b),
-      pos = 0,
-      parts = [];
-    weights.forEach((v, i) => {
-      if (v) {
-        let size = (v / sum) * 2 * Math.PI;
-        parts.push({ start: pos, end: pos + size, label: labels[i], i });
-        pos += size;
-      }
-    });
+  function rad(parts) {
+    g.beginPlay?.();
     g.show(
       () =>
-        '<div>▼</div><canvas width="720" height="720" class="stage" style="border-radius:50%"></canvas><h2 id="winner">Klaar om te draaien</h2>' +
-        primary("Draai", spin) +
-        B(
-          "Klaar",
-          () => g.finish($("#winner").textContent),
-          "",
-          'id="wheelend"',
-        ),
+        '<em aria-hidden="true">▼</em>' +
+        '<div style="width:min(100%,52dvh);margin:auto;overflow:hidden;border-radius:50%">' +
+        '<canvas width="720" height="720" class="stage" style="border-radius:50%;width:100%;margin:0" aria-label="Gewogen rad"></canvas></div>' +
+        '<h2 id="winner" aria-live="polite">Klaar om te draaien</h2>' +
+        '<small id="odds">' + parts.length +
+        (parts.length === 1 ? " actief vak" : " actieve vakken") + "</small>" +
+        B("Draai", spin, "primary", 'id="spin"') +
+        B("Klaar", () => g.finish($("#winner").textContent), "", 'id="wheelend" disabled'),
     );
-    let c = $("canvas").getContext("2d");
+    // Teken het rad één keer. Roteer daarna alleen de bitmap.
+    const canvas = $("canvas"), c = canvas.getContext("2d"),
+      button = $("#spin"), done = $("#wheelend");
     c.translate(360, 360);
-    function draw() {
-      c.clearRect(-360, -360, 720, 720);
+    c.rotate(-Math.PI / 2);
+    parts.forEach(({ start, end, label }, i) => {
+      c.fillStyle = ["#c5e68a", "#386353", "#ead598", "#6db0a0"][i % 4];
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.arc(0, 0, 357, start, end);
+      c.closePath();
+      c.fill();
+      c.strokeStyle = "#071c19";
+      c.stroke();
       c.save();
-      c.rotate(angle - Math.PI / 2);
-      parts.forEach(({ start, end, label }, i) => {
-        c.fillStyle = ["#a6d580", "#386353", "#ead598", "#6db0a0"][i % 4];
-        c.beginPath();
-        c.moveTo(0, 0);
-        c.arc(0, 0, 357, start, end);
-        c.closePath();
-        c.fill();
-        c.strokeStyle = "#071c19";
-        c.stroke();
-        c.save();
-        c.rotate((start + end) / 2);
-        c.textAlign = "right";
-        c.fillStyle = i % 4 === 1 ? "white" : "#071c19";
-        c.font = "bold " + Math.min(32, (end - start) * 205) + "px sans-serif";
-        c.fillText(label, 330, 8, 224);
-        c.restore();
-      });
+      c.rotate((start + end) / 2);
+      c.textAlign = "right";
+      c.textBaseline = "middle";
+      c.fillStyle = i % 4 === 1 ? "white" : "#071c19";
+      const size = Math.min(34, (end - start) * 213);
+      if (size >= 9) {
+        c.font = "bold " + size + "px sans-serif";
+        c.fillText(label, 330, 0, 224);
+      }
       c.restore();
-    }
-    draw();
-    function spin(e) {
-      let btn = e.currentTarget;
-      btn.disabled = $("#wheelend").disabled = true;
+    });
+    c.beginPath();
+    c.arc(0, 0, 48, 0, turn);
+    c.fillStyle = "#071c19";
+    c.fill();
+    c.strokeStyle = "#f0ede5";
+    c.lineWidth = 4;
+    c.stroke();
+    let angle = 0;
+    function spin() {
+      if (button.disabled) return;
+      button.disabled = done.disabled = true;
       $("#winner").textContent = "…";
-      let r = Math.random() * Math.PI * 2,
-        p = parts.find((q) => q.end > r) || parts.at(-1),
+      const r = Math.random() * turn,
+        winner = parts.find((q) => q.end > r) || parts.at(-1),
         start = angle,
-        end =
-          (Math.ceil(angle / (2 * Math.PI)) + 5) * Math.PI * 2 -
-          (p.start + p.end) / 2,
+        end = (Math.ceil(angle / turn) + 5) * turn - (winner.start + winner.end) / 2,
         t0 = g.now(),
-        last = -1;
+        reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      let last = null, lastClick = -Infinity;
       g.tick = (t) => {
-        let k = Math.min(
-          1,
-          (t - t0) /
-            (matchMedia("(prefers-reduced-motion: reduce)").matches
-              ? 350
-              : 3400),
-        );
+        const k = Math.min(1, (t - t0) / (reduced ? 260 : 3400));
+        if (reduced && k < 1) return;
         angle = start + (end - start) * (1 - (1 - k) ** 4);
-        draw();
-        let tick = Math.floor((angle * parts.length) / 6.283);
-        if (tick !== last) {
+        canvas.style.transform = "rotate(" + angle + "rad)";
+        const pos = (turn - angle % turn) % turn;
+        const segment = parts.find((q) => q.end > pos);
+        if (segment !== last && t - lastClick >= 55) {
           tone(600, 0.04);
-          last = tick;
+          lastClick = t;
         }
+        last = segment;
         if (k === 1) {
           g.tick = null;
           g.rounds++;
           buzz();
-          $("#winner").textContent = p.label;
-          btn.disabled = $("#wheelend").disabled = false;
+          $("#winner").textContent = winner.label;
+          button.disabled = done.disabled = false;
+          angle %= turn;
         }
       };
     }
@@ -531,7 +584,7 @@ function timing(g) {
                               (p.score === a[0].score ? "★ " : "") +
                               p.name +
                               " · " +
-                              p.score.toFixed(2) +
+                              p.score.toFixed(2).replace(".", ",") +
                               " s" +
                               (p.score <= 0.1 ? " · Perfect +1" : ""),
                           )
@@ -542,7 +595,7 @@ function timing(g) {
                     } else
                       g.show(() =>
                         box(
-                          big(diff.toFixed(2) + " s afwijking") +
+                          big(diff.toFixed(2).replace(".", ",") + " s afwijking") +
                             primary("Volgende", next),
                         ),
                       );
@@ -552,7 +605,7 @@ function timing(g) {
             let start = g.now();
             g.tick = (t) => {
               let v = (t - start) / 1000;
-              $("#time").textContent = v >= 1 ? "•••" : v.toFixed(2);
+              $("#time").textContent = v >= 1 ? "•••" : v.toFixed(2).replace(".", ",");
               if (v >= 1) g.tick = null;
             };
           }),
@@ -564,7 +617,7 @@ function timing(g) {
 function battle(g) {
   let a = shuffle(people(g)),
     alive = [...a],
-    cat = g.category === "Willekeurig" ? pick(cats) : g.category,
+    cat = g.category === "Willekeurig" ? promptFrom("battle", cats) : g.category,
     sec = g.seconds;
   function play() {
     let p = alive[0];
@@ -576,6 +629,7 @@ function battle(g) {
           big(cat) +
           clock +
           primary("Goed · volgende", () => {
+            if (g.now() >= deadline) return out();
             fx("good");
             p.score++;
             sec = Math.max(2, sec - 1);
@@ -583,10 +637,10 @@ function battle(g) {
             g.rounds++;
             play();
           }) +
-          B("Fout", out),
+          B("Fout", out) + "<small>Hierna · " + E(alive[1].name) + "</small>",
       ),
     );
-    g.timer(sec, out);
+    const deadline = g.timer(sec, out);
     function out() {
       fx("bad");
       alive.shift();
@@ -595,12 +649,14 @@ function battle(g) {
         return g.finish(alive[0].name + " wint!\n" + board(a));
       g.show(() =>
         box(
-          big(p.name + " is af") +
+          (g.now() >= deadline ? "<em>Tijd op</em>" : "") +
+            big(p.name + " is af") +
             primary("Verder", play) +
             B("Categorie wisselen", () => {
-              cat = pick(cats.filter((c) => c !== cat));
+              const next = promptFrom("battle", cats);
+              cat = next === cat ? promptFrom("battle", cats) : next;
               play();
-            }),
+            }) + standing(a),
         ),
       );
     }
@@ -608,64 +664,85 @@ function battle(g) {
   play();
 }
 function guess(g) {
-  let a = shuffle(g.players),
-    low = 1,
+  const players = shuffle(g.players),
+    number = 1 + Math.floor(Math.random() * 99);
+  let low = 1,
     high = 99,
-    number = 1 + Math.floor(Math.random() * 99),
     i = 0;
   function next(msg = "") {
     g.show(() =>
       box(
-        "<h2>" +
-          E(a[i % a.length]) +
+        "<small>Ronde " +
+          (g.rounds + 1) +
+          "</small><h2>" +
+          E(players[i]) +
           "</h2>" +
           big(low + " – " + high) +
-          "<p>" +
+          '<p aria-live="polite">' +
           msg +
           "</p>" +
-          I("Je gok", "guess", "", "number", "inputmode=numeric") +
-          primary("Raad", () => {
-            let n = num("guess");
-            if (!Number.isInteger(n) || n < low || n > high)
-              return toast("Kies een heel getal binnen het bereik.");
-            if (n === number) {
-              fx("good");
-              g.rounds++;
-              let win = a[i % a.length] + " wint · " + n;
-              g.show(() =>
-                box(
-                  big(win) +
-                    primary("Nieuwe ronde", () => guess(g)) +
-                    B("Klaar", () => g.finish(win)),
-                ),
-              );
-              return;
-            }
-            i++;
-            if (n < number) low = n + 1;
-            else high = n - 1;
-            next(n < number ? "Hoger" : "Lager");
-          }),
+          I(
+            "Je gok",
+            "guess",
+            "",
+            "number",
+            "inputmode=numeric enterkeyhint=done min=" + low + " max=" + high,
+          ) +
+          primary("Raad", submit),
       ),
     );
+    enterToSubmit("#guess", submit);
+  }
+  function submit() {
+    const n = num("guess");
+    if (!/^\d+$/.test(val("guess")) || !Number.isInteger(n) || n < low || n > high)
+      return toast("Kies een heel getal binnen het bereik.");
+    if (n === number) {
+      fx("good");
+      g.rounds++;
+      const win = players[i] + " wint · " + n;
+      g.show(() =>
+        box(
+          big(win) +
+            primary("Nieuwe ronde", () => guess(g)) +
+            B("Klaar", () => g.finish(win)),
+        ),
+      );
+      return;
+    }
+    i = (i + 1) % players.length;
+    if (n < number) low = n + 1;
+    else high = n - 1;
+    next(n < number ? "Hoger" : "Lager");
   }
   next();
 }
 function minds(g) {
-  let q = pick([...tele, ...d.custom.tele]);
+  const q = promptFrom("tele", [...tele, ...d.custom.tele]),
+    teamKey = "Telepathy · " +
+      [...g.players]
+        .sort()
+        .map((name) => name.replaceAll("\\", "\\\\").replaceAll("+", "\\+"))
+        .join(" + ");
   function next() {
+    const prompt = g.rounds ? "Verbind jullie vorige woorden" : E(q);
     g.show(() =>
       box(
         "<small>" +
           E(g.players.join(" · ")) +
+          (g.named && d.records[teamKey]
+            ? " · Teamrecord " + d.records[teamKey]
+            : "") +
           "</small><h2>" +
-          (g.rounds ? "Verbind jullie vorige woorden" : E(q)) +
+          prompt +
           "</h2><p>Poging " +
           (g.rounds + 1) +
           "</p>" +
           primary("Start bedenktijd", () => {
-            g.show(() => box("<h2>Denk na…</h2>" + clock));
-            g.timer(g.seconds, () => count(3));
+            g.show(() =>
+              box("<small>Bedenktijd</small><h2>" + prompt + "</h2>" + clock),
+            );
+            g.timer(g.seconds, () => count(3), false);
           }) +
           (!g.rounds ? B("Overslaan", () => minds(g)) : ""),
       ),
@@ -674,25 +751,22 @@ function minds(g) {
   function count(n) {
     if (n) {
       tone(730 - n * 80, 0.2);
+      buzz();
       g.show(() => big(n));
       g.wait(1000, () => count(n - 1));
     } else {
       g.rounds++;
+      tone(840, 0.2);
       g.show(() =>
         box(
           big("Nu!") +
             primary("Match", () => {
               fx("good");
               g.finish(
-                "Match! · " + g.rounds + " poging(en)",
+                "Match! · " + g.rounds + (g.rounds === 1 ? " poging" : " pogingen"),
                 g.rounds,
                 true,
-                g.named
-                  ? {
-                      ["Telepathy · " + g.players.slice().sort().join(" + ")]:
-                        g.rounds,
-                    }
-                  : {},
+                g.named ? { [teamKey]: g.rounds } : {},
               );
             }) +
             B("Geen match", next),
@@ -704,23 +778,21 @@ function minds(g) {
 }
 function fun(g) {
   let a = shuffle(people(g)),
-    alive = [...a],
-    pool = shuffle([...laugh, ...d.custom.laugh]),
-    q;
+    alive = [...a];
+  const prompts = [...laugh, ...d.custom.laugh];
   function next() {
-    if (!pool.length) pool = shuffle([...laugh, ...d.custom.laugh]);
-    q = pool.pop();
+    const q = promptFrom("laugh", prompts);
     g.show(() =>
       box(
         "<h2>" +
           E(alive[0].name) +
           "</h2><p>" +
           E(q) +
-          "</p><em>" +
+          '</p><em id="challenge">' +
           [
-            "Met één gebaar",
-            "Blijf in je rol",
-            "Blijf in je rol en spreek op rijm",
+            "Eén keer uitvoeren is genoeg.",
+            "Blijf in je rol tot de tijd om is.",
+            "Blijf in je rol. Verander halverwege van gezichtsuitdrukking.",
           ][g.level] +
           "</em>" +
           clock +
@@ -728,7 +800,18 @@ function fun(g) {
           B("Overslaan", next),
       ),
     );
-    g.timer(g.seconds, judge);
+    const end = g.timer(g.seconds, judge);
+    if (g.level === 2) {
+      const timer = g.tick;
+      g.tick = (t) => {
+        if (t >= end - g.seconds * 500) {
+          $("#challenge").textContent = "Wissel nu van gezichtsuitdrukking!";
+          if (t < end) tone(450, 0.14);
+          g.tick = timer;
+        }
+        timer(t);
+      };
+    }
   }
   function judge() {
     g.show(() =>
@@ -739,7 +822,7 @@ function fun(g) {
             let left = alive.filter((_, i) => !checked("l" + i));
             if (!left.length)
               return toast(
-                "Iedereen lachte. Laat ten minste één speler over of speel opnieuw.",
+                "Iedereen lachte. Trek een nieuwe opdracht om de beurt over te doen.",
               );
             g.rounds++;
             left.forEach((p) => p.score++);
@@ -750,9 +833,7 @@ function fun(g) {
             next();
           }) +
           B("Opdracht opnieuw trekken", next) +
-          '<p style="white-space:pre-line">' +
-          E(board(a)) +
-          "</p>",
+          standing(a),
       ),
     );
   }
