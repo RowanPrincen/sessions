@@ -2,7 +2,6 @@
 
 [Kwaliteitscontrole en screenshots](KWALITEITSCONTROLE.md)
 
-
 Een Nederlandstalige mobiele webapp met één lokaal profiel per browseropslag, een persoonlijk dagboek en 17 spellen. De twee spelmenu’s bevatten elk negen vermeldingen. Higher or Lower gebruikt in beide menu’s dezelfde code. Groepen spelen samen op één telefoon. Er is geen spelersaccount nodig.
 
 **Testversie voor beoordeling.** Laat de ontwikkelrepository privé en Pages uitgeschakeld. De oorspronkelijke release staat in `db066ba`. Zie de [checklist voor iPhone en Android](TOESTELTESTS.md) voor de praktijkproef.
@@ -21,12 +20,13 @@ Rechtstreeks dubbelklikken op het HTML-bestand werkt niet voor modules en de ser
 Deze stappen zijn bedoeld voor het moment waarop de eigenaar expliciet tot publicatie besluit. Voor de huidige privéreview is geen Pages-configuratie nodig. Een privérepository garandeert geen besloten website. De gratis route bij GitHub Free gebruikt een openbare bronrepository. Maak de ontwikkelrepository daarvoor niet openbaar.
 
 1. Controleer de [voorwaarden van GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages), de rechten op de naam en het logo en de resultaten op fysieke toestellen. Ga verder zodra broncode en bestanden openbaar mogen worden.
-2. Gebruik voor de gratis route een afzonderlijke, lege publicatierepository. Kopieer uitsluitend de statische bestanden van een goedgekeurde commit. Houd persoonlijke foto’s, exports, lokale testdata, geschiedenis van de ontwikkelrepository en toegangssleutels privé.
-3. Plaats `index.html`, `app.webmanifest`, `style.css`, `sw.js`, alle JavaScript-modules uit de hoofdmap, `180.png`, `192.png`, `512.png`, `mask.png` en het lege bestand `.nojekyll` in de hoofdmap van de publicatiebranch. Een bestand dat met een punt begint kan in de bestandskiezer verborgen zijn. Publiceer losse bestanden met exact dezelfde namen en hoofdletters. Bundel de release in één commit.
+2. Maak voor een latere publicatie vanuit een gecontroleerde Git-checkout een pakket met uitsluitend de benodigde bestanden. Controleer eerst de commit met `git log -1 --oneline`. Gebruik in Bash `git archive --format=zip -o ../Sessions-statisch.zip HEAD -- .nojekyll index.html app.webmanifest style.css '*.js' 180.png 192.png 512.png mask.png`. Controleer met `unzip -l ../Sessions-statisch.zip` of .nojekyll aanwezig is. Houd het volledige bronarchief met tests en screenshots privé.
+3. Gebruik voor de gratis route een afzonderlijke, lege publicatierepository. Kopieer uitsluitend de statische bestanden van een goedgekeurde commit. Houd persoonlijke foto’s, exports, lokale testdata, geschiedenis van de ontwikkelrepository en toegangssleutels privé.
+4. Plaats `index.html`, `app.webmanifest`, `style.css`, `sw.js`, alle JavaScript-modules uit de hoofdmap, `180.png`, `192.png`, `512.png`, `mask.png` en het lege bestand `.nojekyll` in de hoofdmap van de publicatiebranch. Een bestand dat met een punt begint kan in de bestandskiezer verborgen zijn. Publiceer losse bestanden met exact dezelfde namen en hoofdletters. Bundel de release in één commit.
 4. Open in de **publicatierepository** onder **Settings → Pages → Build and deployment** de optie **Deploy from a branch**. Kies de publicatiebranch en **/(root)** en bevestig met **Save**. Controleer **Actions** en de HTTPS-instelling. Raadpleeg zo nodig [GitHubs publicatiehandleiding](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
-5. Gebruik het echte adres uit **Visit site**, inclusief de afsluitende slash. Een projectpagina heeft doorgaans de vorm `https://GEBRUIKER.github.io/PROJECT/`. Controleer in de browser dat geen script, icoon, manifest of service worker een 404 geeft. Relatieve URL’s moeten allemaal onder het projectpad blijven.
-6. Installeer op een testtoestel, controleer de gegevens na een proefupdate en open de app in vliegtuigmodus. Behoud voortaan dezelfde host en hetzelfde pad. Andere pagina’s op dezelfde host kunnen dezelfde browseropslag benaderen. Kies een vertrouwde, zo mogelijk eigen origin en publiceer daar geen ongecontroleerde scripts.
-7. Voor terugdraaien zet je de laatste werkende statische bestanden in een nieuwe commit met een **nieuwe** cacheversie. Controleer eerst of de oudere code het huidige gegevensformaat kan lezen. Wis de database niet.
+6. Gebruik het echte adres uit **Visit site**, inclusief de afsluitende slash. Een projectpagina heeft doorgaans de vorm `https://GEBRUIKER.github.io/PROJECT/`. Controleer in de browser dat geen script, icoon, manifest of service worker een 404 geeft. Relatieve URL’s moeten allemaal onder het projectpad blijven.
+7. Installeer op een testtoestel, controleer de gegevens na een proefupdate en open de app in vliegtuigmodus. Behoud voortaan dezelfde host en hetzelfde pad. Andere pagina’s op dezelfde host kunnen dezelfde browseropslag benaderen. Kies een vertrouwde, zo mogelijk eigen origin en publiceer daar geen ongecontroleerde scripts.
+8. Voor terugdraaien zet je de laatste werkende statische bestanden in een nieuwe commit met een **nieuwe** cacheversie. Controleer eerst of de oudere code het huidige gegevensformaat kan lezen. Wis de database niet.
 
 Voor besloten telefoontests volstaat een vertrouwde HTTPS-testhost met afgeschermde toegang. Test eerst met fictieve gegevens. Een lokale HTTP-server op het IP-adres van de computer volstaat doorgaans niet voor service workers op de telefoon.
 
@@ -75,8 +75,10 @@ Registraties en afbeeldingen blijven in IndexedDB. Foto’s worden opnieuw opges
 | app.webmanifest, sw.js | Installatie, subpad en offline cache |
 | tests/ | Herhaalbare controles zonder echte gebruikersgegevens |
 
-Zie [TESTRESULTATEN.md](TESTRESULTATEN.md) voor de uitgevoerde controles, spelkeuzes, herkomst en resterende toesteltests.
+Zie [de actuele kwaliteitscontrole](KWALITEITSCONTROLE.md) voor de testresultaten en beperkingen. [Het oorspronkelijke verslag](TESTRESULTATEN.md) beschrijft de eerdere versie.
 
 ## Wijzigingen in 1.0
+
+De besloten testversie gebruikt cache 1.0.3 en gegevensschema 1. De vragenbank en dagselectie zijn aangepast. Vergelijk Daily Challenge alleen tussen installaties met dezelfde versie. Bestaande records en back-ups blijven behouden.
 
 Eerste versie met Clean Focus, de lokale tracker, kalender, fotodagboek, spelbibliotheek, Daily Challenge, favorieten, profiel, pincode, audio en overdraagbare back-ups. Er is geen openbare website aangemaakt bij deze levering.

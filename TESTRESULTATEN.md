@@ -1,4 +1,6 @@
-# Sessions 1.0 · Testverslag
+# Sessions 1.0 · Oorspronkelijk testverslag
+
+Dit verslag hoort bij de oorspronkelijke ZIP. Zie [de actuele controle](KWALITEITSCONTROLE.md) voor de verbeterde versie, gewijzigde spelinhoud en resterende toestelproeven.
 
 **14 december 2026** · Playwright met Chromium 158.0.8127.0 in headless modus, lokale HTTP-server, projectpad /sessions/, tijdzone Europe/Amsterdam. Het gaat om browseremulatie met touchondersteuning. Er is geen telefoon of publieke hosting gebruikt.
 
