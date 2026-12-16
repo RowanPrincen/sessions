@@ -28,7 +28,7 @@ import {
   quiet,
   audio,
 } from "./core.js";
-import { cats, words, modes, rules } from "./content.js";
+import { cats, words, modes, rules, tele, laugh } from "./content.js";
 import { group } from "./group.js";
 import { quiz, topics } from "./quiz.js";
 import { arcade } from "./arcade.js";
@@ -247,7 +247,7 @@ export function setup(id, solo, back, daily = false) {
                 if (
                   !t ||
                   d.custom[k].some(v => v.toLowerCase() === t.toLowerCase()) ||
-                  (k === "cats" && cats.some(v => v.toLowerCase() === t.toLowerCase())) ||
+                  ({cats, tele, laugh})[k]?.some(v => v.toLowerCase() === t.toLowerCase()) ||
                   (k === "words" &&
                     (t.split("/").length !== 2 ||
                       new Set(

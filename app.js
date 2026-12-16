@@ -87,10 +87,12 @@ function go(i = page, scroll = true) {
       let start = performance.now(),
         n = +el.dataset.count;
       if (!n || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      el.textContent = "0";
       function tick(t) {
         if (!el.isConnected) return;
         const p = Math.max(0, Math.min(1, (t - start) / 420));
-        el.textContent = Math.round(n * (1 - (1 - p) ** 3));
+        const value = String(Math.round(n * (1 - (1 - p) ** 3)));
+        if (el.textContent !== value) el.textContent = value;
         if (p < 1) requestAnimationFrame(tick);
       }
       requestAnimationFrame(tick);

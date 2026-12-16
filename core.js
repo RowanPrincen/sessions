@@ -354,7 +354,12 @@ export function tone(
   osc.stop(t + len);
 }
 export function buzz(n = 35) {
-  if (d.settings.buzz && !document.hidden && !$("dialog")) navigator.vibrate?.(n);
+  if (!d.settings.buzz || document.hidden || $("dialog")) return;
+  try {
+    navigator.vibrate?.(n);
+  } catch {
+    // Sommige browsers blokkeren trilling ondanks een aanwezige API.
+  }
 }
 export function fx(kind) {
   ({

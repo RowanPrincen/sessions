@@ -78,7 +78,7 @@ function matches(item, value) {
   const short = item.a.replace(/ \(\d{4}\)$/, "");
   if (short !== item.a) options.push(short);
   if (/^(Wie componeerde|Wie regisseerde)/.test(item.q))
-    options.push(item.a.split(" ").at(-1));
+    options.push(item.a === "Bong Joon-ho" ? "Bong" : item.a.replace(/ jr\.$/, "").split(" ").at(-1));
   return options.some(a => clean(a) === clean(value));
 }
 export function quiz(g) {
@@ -104,6 +104,7 @@ export function quiz(g) {
       return finish();
     if (!queue.length) {
       queue = deal(shuffle(source));
+      if (speed) return next();
       return g.show(() =>
         box(
           "<h2>Alle vragen gehad</h2>" +
@@ -166,7 +167,7 @@ export function quiz(g) {
       $("#reply").onkeydown = (e) => {
         if (e.key === "Enter" && !e.isComposing && !e.repeat) answer(val("reply"));
       };
-    if (speed)
+    if (speed) {
       g.tick = (t) => {
         let s = Math.ceil((end - t) / 1000);
         if (s <= 0) finish();
@@ -178,7 +179,8 @@ export function quiz(g) {
           }
         }
       };
-    else deadline = g.timer(dailyMode ? 20 : g.seconds, () => answer(null));
+      g.tick(g.now());
+    } else deadline = g.timer(dailyMode ? 20 : g.seconds, () => answer(null));
     function answer(v) {
       if (settled) return;
       if (g.now() >= deadline) {

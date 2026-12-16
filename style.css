@@ -91,8 +91,9 @@ details[open] > div {
 .logo {
   width: 128px;
   display: block;
-  margin: -15px auto -11px;
+  margin: -12px auto -6px;
   mix-blend-mode: screen;
+  filter: contrast(1.24);
   animation: spin 0.65s ease-out;
 }
 h1,
@@ -575,11 +576,6 @@ canvas {
 [hidden] {
   display: none !important;
 }
-.logo {
-  filter: contrast(1.24);
-  mask-image: radial-gradient(ellipse 52% 56%, black 68%, transparent 99%);
-  margin: -12px auto -6px;
-}
 @media (max-height: 520px) {
   footer {
     position: fixed;
@@ -618,13 +614,6 @@ dialog::backdrop {
 }
 main.enter {
   animation-fill-mode: backwards;
-}
-.logo {
-  filter: none;
-  mask-image: none;
-}
-.logo {
-  filter: contrast(1.24);
 }
 output:not(:empty) {
   pointer-events: none;
@@ -723,4 +712,82 @@ output:not(:empty) {
   display: grid;
   place-items: center;
   background: #09201a;
+}
+
+/* Laat de spelbesturing vrij van uitsparingen en de thuisindicator. */
+main, footer {
+  max-width: calc(100% - 2 * max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)));
+}
+.game main {
+  padding-top: max(10px, env(safe-area-inset-top, 0px));
+  padding-bottom: max(30px, var(--bottom));
+}
+:focus-visible, .file:focus-within {
+  outline: 3px solid var(--lime);
+  outline-offset: 3px;
+}
+input, textarea, select {
+  scroll-margin-block: 72px calc(164px + var(--bottom));
+}
+.meter {
+  float: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--lime);
+}
+.stats-period {
+  margin-bottom: 10px;
+}
+.game-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 15px;
+  background: #c5e68a12;
+  color: var(--lime);
+}
+.game-mark svg {
+  width: 29px;
+  height: 29px;
+}
+.rules {
+  line-height: 1.55;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.results .game-mark {
+  margin-bottom: 12px;
+}
+.results h3 {
+  line-height: 1.6;
+  margin-bottom: 18px;
+}
+#clock, #time, #hud {
+  font-variant-numeric: tabular-nums;
+}
+#clock {
+  white-space: nowrap;
+  background: linear-gradient(var(--lime),var(--lime)) bottom left / calc(var(--remaining, 0) * 100%) 3px no-repeat;
+  padding-bottom: 5px;
+}
+#clock.urgent {
+  color: #ffca8c;
+  background-image: linear-gradient(currentColor,currentColor);
+}
+.game .stage, .pad {
+  -webkit-touch-callout: none;
+}
+.in-round #flora svg {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .match .game-mark {
+    animation: win 430ms ease-out;
+  }
+  .results .panel {
+    animation: appear 260ms ease-out backwards;
+  }
+  #clock {
+    transition: background-size 180ms ease-out;
+  }
 }
