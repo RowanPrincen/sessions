@@ -90,11 +90,17 @@ for m in ['Classic','Speed','Survival','Time Attack']:
  done()
 start(15);advance(62000);done()
 for m in ['Classic','Speed','Time Attack','Precision','Moving Targets','Survival']:
- game(16);sel('mode',m);t.evaluate('Math.random=()=>0.5');click('Starten')
+ game(16);sel('mode',m)
+ # Beweeg elk doel één vaste tijdstap, onafhankelijk van de snelheid van de browser.
+ t.evaluate('Math.random=()=>0.5;performance.now=()=>window.addTime')
+ click('Starten')
  if m=='Time Attack':advance(32000)
  elif m=='Survival':
   for _ in range(3):advance(4000)
  else:
-  for _ in range(20):el('canvas').click()
+  for _ in range(20):
+   advance(40)
+   el('canvas').click()
+  t.wait_for_selector('text=20 treffers')
  done()
 print('PASS')

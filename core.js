@@ -29,6 +29,7 @@ export const names = [
   "Stack Tower",
   "Aim Trainer",
 ];
+export const avatars = ["🌿", "🌙", "🌊", "🌻", "🦊", "🐼", "🎧", "🪐"];
 export const types = ["Jonko", "L'oe", "Bong"],
   day = (d = new Date()) =>
     [
@@ -36,10 +37,10 @@ export const types = ["Jonko", "L'oe", "Bong"],
       String(d.getMonth() + 1).padStart(2, "0"),
       String(d.getDate()).padStart(2, "0"),
     ].join("-"),
-  stamp = () => ({
-    date: day(),
-    at: Date.now(),
-    time: new Date().toTimeString().slice(0, 8),
+  stamp = (now = new Date()) => ({
+    date: day(now),
+    at: now.getTime(),
+    time: now.toTimeString().slice(0, 8),
   }),
   pick = (a) => a[Math.floor(Math.random() * a.length)],
   range = (n) => Array.from({ length: n }, (_, i) => i),
@@ -90,16 +91,73 @@ export async function init() {
     r.onsuccess = () => ok(r.result);
     r.onerror = () => no(r.error);
   });
+  db.onversionchange = () => {
+    db.close();
+    alert("Een nieuwe opslagversie is beschikbaar. Herlaad voordat je verdergaat.");
+  };
   let saved = await new Promise((ok, no) => {
     let q = db.transaction("local").objectStore("local").get("data");
     q.onsuccess = () => ok(q.result);
     q.onerror = () => no(q.error);
   });
   if (saved) {
-    if (saved.version !== 1) throw Error();
-    d = saved;
+    if (saved.version !== 1) throw Error("Onbekende gegevensversie");
+    saved.avatar = asImage(saved.avatar);
+    for (const p of saved.photos) {
+      p.blob = asImage(p.blob);
+      p.thumb = asImage(p.thumb);
+    }
+    d = {
+      ...d, ...saved,
+      settings: { ...d.settings, ...saved.settings },
+      custom: { ...d.custom, ...saved.custom },
+    };
   }
 }
+// Sommige tijdelijke WebKit-databases weigeren Blob in IndexedDB.
+// Alleen daar gebruiken we JPEG-bytes. Back-ups blijven identiek.
+let storeBytes = false;
+function asImage(value) {
+  if (!(value instanceof ArrayBuffer)) return value;
+  storeBytes = true;
+  return new Blob([value], { type: "image/jpeg" });
+}
+async function asBytes(next) {
+  const x = { ...next, photos: [] };
+  if (x.avatar instanceof Blob) x.avatar = await x.avatar.arrayBuffer();
+  for (const p of next.photos) {
+    x.photos.push({
+      ...p,
+      blob: await p.blob.arrayBuffer(),
+      thumb: await p.thumb.arrayBuffer(),
+    });
+  }
+  return x;
+}
+
+function persist(next) {
+  return new Promise((ok, no) => {
+    const tx = db.transaction("local", "readwrite"),
+      os = tx.objectStore("local"),
+      r = os.get("data");
+    r.onsuccess = () => {
+      if ((r.result?.rev || 0) !== d.rev) {
+        no(new Error("De inhoud is gewijzigd in een ander venster."));
+        tx.abort();
+        return;
+      }
+      try {
+        os.put(next, "data");
+      } catch (error) {
+        no(error);
+        tx.abort();
+      }
+    };
+    tx.oncomplete = ok;
+    tx.onabort = () => no(tx.error);
+  });
+}
+
 export async function save(change) {
   if (busy) {
     toast("Opslag bezig, probeer opnieuw.");
@@ -107,24 +165,24 @@ export async function save(change) {
   }
   busy = true;
   try {
-    let next = structuredClone(d);
+    const next = structuredClone(d);
     change(next);
     next.rev = d.rev + 1;
-    await new Promise((ok, no) => {
-      let tx = db.transaction("local", "readwrite"),
-        os = tx.objectStore("local"),
-        r = os.get("data");
-      r.onsuccess = () => {
-        if ((r.result?.rev || 0) !== d.rev) {
-          tx.abort();
-          return;
-        }
-        os.put(next, "data");
-      };
-      tx.oncomplete = ok;
-      tx.onabort = () => no(tx.error);
-    });
+    if (!Number.isSafeInteger(next.rev)) throw Error("Ongeldig revisienummer");
+    if (storeBytes) {
+      await persist(await asBytes(next));
+    } else {
+      try {
+        await persist(next);
+      } catch (e) {
+        if (!["UnknownError", "DataCloneError"].includes(e?.name) ||
+            !(next.photos.length || next.avatar instanceof Blob)) throw e;
+        await persist(await asBytes(next));
+        storeBytes = true;
+      }
+    }
     d = next;
+    syncMusic();
     return true;
   } catch (e) {
     console.error(e);
@@ -153,6 +211,8 @@ export function url(blob) {
 }
 export function reset() {
   handlers = [];
+  clearTimeout(to);
+  $("output").textContent = "";
   urls.forEach((u) => URL.revokeObjectURL(u));
   urls = [];
 }
@@ -162,8 +222,10 @@ export function display(html, footer = "", scroll = true) {
   if (scroll) {
     window.scrollTo(0, 0);
     main.classList.remove("enter");
-    void main.offsetWidth;
-    main.classList.add("enter");
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      void main.offsetWidth;
+      main.classList.add("enter");
+    }
   }
 }
 export const act = (f) => handlers.push(f) - 1,
@@ -189,7 +251,7 @@ const paths = [
   "M15 5L8 12 15 19",
   "M12 4V20M4 12H20",
   "M12 2L15 9 22 10 17 15 18 22 12 18 6 22 7 15 2 10 9 9Z",
-  "M3 19Q1 3 21 3Q20 21 3 19L16 8M3 19L2 22",
+  "M12 22V18M12 18Q8 10 12 1Q16 10 12 18ZM12 18Q5 16 2 7Q10 10 12 18ZM12 18Q19 16 22 7Q14 10 12 18ZM12 18Q5 20 1 16Q7 14 12 18ZM12 18Q19 20 23 16Q17 14 12 18Z",
   "M3 17L17 4 21 8 7 21ZM7 14L10 17",
   "M9 3H15M10 3V12A5 5 0 1 0 14 12V3M15 13L20 9M18 7L22 11M7 21H17",
   "M3 4H21V20H3ZM3 17L9 11 14 16 17 13 21 17M16 8H17",
@@ -198,44 +260,62 @@ const paths = [
 ];
 export const icon = (i) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[i]}"/></svg>`;
-let leaf =
+const leaf =
   '<svg viewBox="0 0 120 130" fill="none" stroke="currentColor" stroke-width="2">' +
   range(7)
     .map(
       (i) =>
-        `<path transform="rotate(${(i - 3) * 34} 60 91) scale(1 1)" d="M60 91 Q42 63 60 ${5 + Math.abs(i - 3) * 15} Q78 63 60 91Z"/>`,
+        `<path transform="rotate(${(i - 3) * 34} 60 91)" d="M60 91 Q42 63 60 ${5 + Math.abs(i - 3) * 15} Q78 63 60 91Z"/>`,
     )
     .join("") +
   '<path d="M60 91V119"/></svg>';
 $("#flora").innerHTML = leaf + leaf;
-let ctx,
-  musicTimer,
-  beat = 0;
+let ctx, musicTimer, beat = 0;
+const voices = new Set();
+const chords = [
+  [130.81, 196, 247, 294, 329.63],
+  [110, 165, 196, 247, 261.63],
+  [146.83, 220, 261.63, 329.63, 349],
+  [98, 196, 247, 294, 349],
+];
 export let silent = false;
+function cancelTones(musicOnly = false) {
+  for (const voice of voices) {
+    if (musicOnly && !voice.music) continue;
+    voice.disconnect();
+    voice.stop();
+    voices.delete(voice);
+  }
+}
+function jazzBeat() {
+  const chord = chords[Math.floor(beat / 8) % chords.length], i = beat++ % 8;
+  if (i % 4 === 0) tone(chord[0] * (i ? 1.5 : 1), 0.7, true);
+  if ([0, 3, 6].includes(i))
+    chord.slice(1).forEach(n => tone(n, 0.52, true));
+  if (i % 2) tone(pick(chord.slice(1)) * 2, 0.23, true);
+}
+function syncMusic() {
+  if (!ctx) return;
+  if (document.hidden || $("dialog") || $("#unlock") || silent ||
+      !d.settings.music || !d.settings.jazz) {
+    clearInterval(musicTimer);
+    musicTimer = null;
+    cancelTones(true);
+  } else if (!musicTimer) {
+    musicTimer = setInterval(jazzBeat, 290);
+  }
+}
 export function quiet(v) {
   silent = v;
-  if (v && ctx) ctx.resume();
+  if (v) cancelTones();
+  syncMusic();
 }
 export function audio() {
+  if (document.hidden || $("dialog") || $("#unlock")) return false;
   try {
     ctx ??= new (window.AudioContext || window.webkitAudioContext)();
-    if (ctx.state !== "running") ctx.resume();
-    if (!musicTimer)
-      musicTimer = setInterval(() => {
-        if (document.hidden || $("dialog") || silent || !d.settings.music)
-          return;
-        const chord = [
-            [130.81, 196, 247, 294, 329.63],
-            [110, 165, 196, 247, 261.63],
-            [146.83, 220, 261.63, 329.63, 349],
-            [98, 196, 247, 294, 349],
-          ][Math.floor(beat / 8) % 4],
-          i = beat++ % 8;
-        if (i % 4 === 0) tone(chord[0] * (i ? 1.5 : 1), 0.7, true);
-        if ([0, 3, 6].includes(i))
-          chord.slice(1).forEach((n) => tone(n, 0.52, true));
-        if (i % 2) tone(pick(chord.slice(1)) * 2, 0.23, true);
-      }, 290);
+    if (ctx.state !== "running") ctx.resume().catch(() => {});
+    syncMusic();
     return true;
   } catch {
     return false;
@@ -249,8 +329,8 @@ export function tone(
   delay = 0,
 ) {
   if (
-    !ctx ||
-    document.hidden ||
+    !ctx || document.hidden || $("dialog") || $("#unlock") ||
+    !(music ? d.settings.jazz : d.settings.volume) ||
     (silent && !force) ||
     (!music && !force && !d.settings.sfx)
   )
@@ -267,11 +347,19 @@ export function tone(
   );
   g.gain.exponentialRampToValueAtTime(0.00001, t + len);
   osc.connect(g).connect(ctx.destination);
+  osc.music = music;
+  voices.add(osc);
+  osc.onended = () => voices.delete(osc);
   osc.start(t);
   osc.stop(t + len);
 }
 export function buzz(n = 35) {
-  if (d.settings.buzz) navigator.vibrate?.(n);
+  if (!d.settings.buzz || document.hidden || $("dialog")) return;
+  try {
+    navigator.vibrate?.(n);
+  } catch {
+    // Sommige browsers blokkeren trilling ondanks een aanwezige API.
+  }
 }
 export function fx(kind) {
   ({
@@ -283,14 +371,23 @@ export function fx(kind) {
   })[kind].forEach((n, i) => tone(n, 0.14, false, false, 0.09 * i));
   if (["good", "record"].includes(kind)) buzz();
 }
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) ctx?.suspend();
-  else ctx?.resume();
-});
+function pauseAudio() {
+  cancelTones();
+  clearInterval(musicTimer);
+  musicTimer = null;
+  ctx?.suspend().catch(() => {});
+}
+function resumeAudio() {
+  if (ctx) audio();
+}
+document.addEventListener("visibilitychange", () => document.hidden ? pauseAudio() : resumeAudio());
+window.addEventListener("pagehide", pauseAudio);
+window.addEventListener("pageshow", resumeAudio);
+document.addEventListener("sessionresume", resumeAudio);
 document.addEventListener("click", (e) => {
-  let b = e.target.closest("button[data-a]");
-  if (!b || !b.isConnected) return;
-  audio();
+  const b = e.target.closest("button[data-a]");
+  if (!b?.isConnected || $("dialog") || document.hidden) return;
+  if (d.settings.sfx || d.settings.music) audio();
   if (b.textContent !== "Starten" || $("#mode")?.value !== "Sound Reaction")
     tone();
   handlers[b.dataset.a]?.(e);

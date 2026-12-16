@@ -1,29 +1,34 @@
 # Sessions 1.0
 
+[Kwaliteitscontrole en screenshots](KWALITEITSCONTROLE.md)
+
 Een Nederlandstalige mobiele webapp met één lokaal profiel per browseropslag, een persoonlijk dagboek en 17 spellen. De twee spelmenu’s bevatten elk negen vermeldingen. Higher or Lower gebruikt in beide menu’s dezelfde code. Groepen spelen samen op één telefoon. Er is geen spelersaccount nodig.
+
+**Testversie voor beoordeling.** Laat de ontwikkelrepository privé en Pages uitgeschakeld. De oorspronkelijke release staat in `db066ba`. Zie de [checklist voor iPhone en Android](TOESTELTESTS.md) voor de praktijkproef.
 
 ## Eerst proberen op je computer
 
 1. Pak de zip uit. Open de map met `index.html`.
 2. Klik in Windows Verkenner op de adresbalk, typ `cmd` en druk op Enter.
-3. Start met Python 3 via `py -m http.server 8000 --bind 127.0.0.1`. Op macOS of Linux werkt `python3 -m http.server 8000 --bind 127.0.0.1` vanuit die map.
-4. Open [http://localhost:8000/](http://localhost:8000/) in een moderne browser. Stop de server met Ctrl+C.
+3. Start met Python 3 via `py -m http.server 3000 --bind 127.0.0.1`. Op macOS of Linux werkt `python3 -m http.server 3000 --bind 127.0.0.1` vanuit die map.
+4. Open [http://localhost:3000/](http://localhost:3000/) in een moderne browser. Stop de server met Ctrl+C.
 
 Rechtstreeks dubbelklikken op het HTML-bestand werkt niet voor modules en de service worker. De app heeft geen bouwstap, npm-installatie of eigen backend nodig. Voor gebruik op een telefoon is een HTTPS-adres zoals GitHub Pages het eenvoudigst.
 
-## Gratis publiceren op GitHub Pages
+## GitHub Pages voorbereiden voor een latere publicatie
 
-Je hebt als uitgever een gratis GitHub-account nodig. Alle appbestanden in een openbare repository zijn voor iedereen zichtbaar. Controleer vooraf of je het logo en de naam publiek mag gebruiken. Plaats nooit persoonlijke foto's, back-ups, pincodegegevens of tokens in de repository.
+Deze stappen zijn bedoeld voor het moment waarop de eigenaar expliciet tot publicatie besluit. Voor de huidige privéreview is geen Pages-configuratie nodig. Een privérepository garandeert geen besloten website. De gratis route bij GitHub Free gebruikt een openbare bronrepository. Maak de ontwikkelrepository daarvoor niet openbaar.
 
-1. Meld je aan op [GitHub](https://github.com/) en kies **New repository**. Gebruik bijvoorbeeld de naam `sessions`, kies **Public** en klik op **Create repository**.
-2. Kies bij een lege repository **uploading an existing file**. Bij een bestaande repository kies je **Add file → Upload files**.
-3. Sleep de **inhoud** van de uitgepakte map naar het uploadvenster. Zorg dat `index.html`, `sw.js`, de JavaScript-modules, de PNG’s, `style.css` en `app.webmanifest` direct in de hoofdmap staan. Upload geen zip en plaats er geen extra map omheen. De lege `.nojekyll` mag mee. De tests en documentatie zijn optioneel voor hosting.
-4. Kies **Commit changes** op de branch `main`. Open **Settings → Pages**.
-5. Kies onder **Build and deployment** bij **Source** voor **Deploy from a branch**. Kies **main**, **/(root)** en **Save**.
-6. Wacht tot de publicatie onder **Actions** is voltooid. Ga terug naar **Settings → Pages** en open **Visit site**. Bij bovenstaande naam is het adres normaal `https://GEBRUIKERSNAAM.github.io/sessions/`. Deel de website-URL met de afsluitende slash.
-7. Zie je een 404, controleer de branch, de hoofdmap, de exacte hoofdletters en de laatste Pages-run. Controleer bij een blanco pagina of alle modules naast `index.html` staan.
+1. Controleer de [voorwaarden van GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages), de rechten op de naam en het logo en de resultaten op fysieke toestellen. Ga verder zodra broncode en bestanden openbaar mogen worden.
+2. Maak voor een latere publicatie vanuit een gecontroleerde Git-checkout een pakket met uitsluitend de benodigde bestanden. Controleer eerst de commit met `git log -1 --oneline`. Gebruik in Bash `git archive --format=zip -o ../Sessions-statisch.zip HEAD -- .nojekyll index.html app.webmanifest style.css '*.js' 180.png 192.png 512.png mask.png`. Controleer met `unzip -l ../Sessions-statisch.zip` of .nojekyll aanwezig is. Houd het volledige bronarchief met tests en screenshots privé.
+3. Gebruik voor de gratis route een afzonderlijke, lege publicatierepository. Kopieer uitsluitend de statische bestanden van een goedgekeurde commit. Houd persoonlijke foto’s, exports, lokale testdata, geschiedenis van de ontwikkelrepository en toegangssleutels privé.
+4. Plaats `index.html`, `app.webmanifest`, `style.css`, `sw.js`, alle JavaScript-modules uit de hoofdmap, `180.png`, `192.png`, `512.png`, `mask.png` en het lege bestand `.nojekyll` in de hoofdmap van de publicatiebranch. Een bestand dat met een punt begint kan in de bestandskiezer verborgen zijn. Publiceer losse bestanden met exact dezelfde namen en hoofdletters. Bundel de release in één commit.
+5. Open in de **publicatierepository** onder **Settings → Pages → Build and deployment** de optie **Deploy from a branch**. Kies de publicatiebranch en **/(root)** en bevestig met **Save**. Controleer **Actions** en de HTTPS-instelling. Raadpleeg zo nodig [GitHubs publicatiehandleiding](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
+6. Gebruik het echte adres uit **Visit site**, inclusief de afsluitende slash. Een projectpagina heeft doorgaans de vorm `https://GEBRUIKER.github.io/PROJECT/`. Controleer in de browser dat geen script, icoon, manifest of service worker een 404 geeft. Relatieve URL’s moeten allemaal onder het projectpad blijven.
+7. Installeer op een testtoestel, controleer de gegevens na een proefupdate en open de app in vliegtuigmodus. Behoud voortaan dezelfde host en hetzelfde pad. Andere pagina’s op dezelfde host kunnen dezelfde browseropslag benaderen. Kies een vertrouwde, zo mogelijk eigen origin en publiceer daar geen ongecontroleerde scripts.
+8. Voor terugdraaien zet je de laatste werkende statische bestanden in een nieuwe commit met een **nieuwe** cacheversie. Controleer eerst of de oudere code het huidige gegevensformaat kan lezen. Wis de database niet.
 
-[Officiële uitleg van GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+Voor besloten telefoontests volstaat een vertrouwde HTTPS-testhost met afgeschermde toegang. Test eerst met fictieve gegevens. Een lokale HTTP-server op het IP-adres van de computer volstaat doorgaans niet voor service workers op de telefoon.
 
 ## Installeren en offline controleren
 
@@ -70,8 +75,10 @@ Registraties en afbeeldingen blijven in IndexedDB. Foto’s worden opnieuw opges
 | app.webmanifest, sw.js | Installatie, subpad en offline cache |
 | tests/ | Herhaalbare controles zonder echte gebruikersgegevens |
 
-Zie [TESTRESULTATEN.md](TESTRESULTATEN.md) voor de uitgevoerde controles, spelkeuzes, herkomst en resterende toesteltests.
+Zie [de actuele kwaliteitscontrole](KWALITEITSCONTROLE.md) voor de testresultaten en beperkingen. [Het oorspronkelijke verslag](TESTRESULTATEN.md) beschrijft de eerdere versie.
 
 ## Wijzigingen in 1.0
+
+De besloten testversie gebruikt cache 1.0.3 en gegevensschema 1. De vragenbank en dagselectie zijn aangepast. Vergelijk Daily Challenge alleen tussen installaties met dezelfde versie. Bestaande records en back-ups blijven behouden.
 
 Eerste versie met Clean Focus, de lokale tracker, kalender, fotodagboek, spelbibliotheek, Daily Challenge, favorieten, profiel, pincode, audio en overdraagbare back-ups. Er is geen openbare website aangemaakt bij deze levering.

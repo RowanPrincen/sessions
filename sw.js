@@ -1,5 +1,5 @@
 const prefix = "sessions-" + self.registration.scope + "-",
-  cache = prefix + "1.0.0";
+  cache = prefix + "1.0.3";
 const files = [
   "./",
   "index.html",
@@ -38,18 +38,21 @@ self.addEventListener("activate", (event) =>
     })(),
   ),
 );
+// Verwerk alleen de bestanden van deze versie. Andere adressen en
+// persoonlijke blobs gaan nooit naar de applicatiecache.
+const urls = new Set(files.map(path => new URL(path, self.registration.scope).href));
 self.addEventListener("fetch", (event) => {
   if (
     event.request.method === "GET" &&
-    event.request.url.startsWith(self.registration.scope)
+    urls.has(event.request.url.split("?")[0])
   )
     event.respondWith(
       caches
         .open(cache)
         .then(
-          async (c) =>
-            (await c.match(event.request, { ignoreSearch: true })) ||
-            fetch(event.request),
-        ),
+          (c) => c.match(event.request, { ignoreSearch: true }),
+        )
+        .catch(() => undefined)
+        .then(hit => hit || fetch(event.request)),
     );
 });

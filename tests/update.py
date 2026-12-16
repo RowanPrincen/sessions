@@ -14,7 +14,7 @@ print("midnight OK")
 s=Path('sessions/sw.js')
 orig=s.read_text()
 try:
- s.write_text(orig.replace("1.0.0","1.0.0-test"))
+ s.write_text(orig.replace('";\nconst files', '-test";\nconst files', 1))
  t.evaluate('''async()=>{let r=await navigator.serviceWorker.ready;await r.update();await new Promise((ok,no)=>{if(r.waiting)return ok();if(!r.installing)return no(Error("missing update"));r.installing.onstatechange=e=>{if(e.target.state==="installed")ok()}})}''')
  t.close()
  import time
