@@ -1,5 +1,8 @@
 # Sessions 1.0
 
+[Kwaliteitscontrole en screenshots](KWALITEITSCONTROLE.md)
+
+
 Een Nederlandstalige mobiele webapp met één lokaal profiel per browseropslag, een persoonlijk dagboek en 17 spellen. De twee spelmenu’s bevatten elk negen vermeldingen. Higher or Lower gebruikt in beide menu’s dezelfde code. Groepen spelen samen op één telefoon. Er is geen spelersaccount nodig.
 
 **Testversie voor beoordeling.** Laat de ontwikkelrepository privé en Pages uitgeschakeld. De oorspronkelijke release staat in `db066ba`. Zie de [checklist voor iPhone en Android](TOESTELTESTS.md) voor de praktijkproef.

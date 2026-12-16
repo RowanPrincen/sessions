@@ -693,3 +693,34 @@ output:not(:empty) {
     animation: none;
   }
 }
+
+.page-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  color: var(--lime);
+}
+.page-title h1 {
+  margin: 0;
+  color: #f0ede5;
+}
+.welcome .logo {
+  height: auto;
+}
+.avatars {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  justify-items: center;
+  gap: 10px;
+  margin: 16px 0;
+}
+.avatars [aria-pressed="true"] {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}
+.portrait {
+  display: grid;
+  place-items: center;
+  background: #09201a;
+}
