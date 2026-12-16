@@ -33,3 +33,14 @@ console.log(
   "Startvarianten",
   modes.reduce((s, a) => s + (a.length || 1), 0),
 );
+
+assert.equal(bank.length, 1144);
+for (const list of [tele, laugh]) assert.equal(list.length, 272);
+assert.equal(cats.length, 120);
+assert.equal(modes.reduce((n, variants) => n + (variants.length || 1), 0), 36);
+for (const item of bank) {
+  assert.equal(new Set(item.choices).size, item.choices.length);
+  assert.ok(item.choices.every(c => c.trim() && c !== item.a));
+  assert.ok(item.fact && !item.q.includes("@"));
+}
+assert.equal(new Set(bank.map(q => q.fact)).size, 603);

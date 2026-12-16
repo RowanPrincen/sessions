@@ -14,6 +14,15 @@ import {
 import { bank, topics } from "./bank.js";
 export { topics };
 const alternatives = {
+  "West-Duitsland": ["Bondsrepubliek Duitsland", "BRD", "Duitsland"],
+  "Grand Theft Auto": ["GTA"],
+  "The Legend of Zelda": ["Zelda"],
+  "The Elder Scrolls": ["Elder Scrolls"],
+  "The Weeknd": ["Weeknd"],
+  "Pjotr Iljitsj Tsjaikovski": ["Tsjaikovski", "Tchaikovsky"],
+  "I don’t know": ["I do not know"],
+  "too long, didn’t read": ["too long did not read"],
+  "New Delhi": ["Nieuw Delhi"],
   Kyiv: ["Kiev"],
   Peking: ["Beijing"],
   Tokio: ["Tokyo"],
@@ -26,7 +35,6 @@ const alternatives = {
   "de Verenigde Arabische Emiraten": ["VAE", "UAE"],
   "The Beatles": ["Beatles"],
   "Mexico-Stad": ["Mexico City"],
-  "New Delhi": ["Nieuw Delhi"],
   Ulaanbaatar: ["Ulan Bator"],
   "Mercedes-Benz": ["Mercedes"],
   luipaard: ["panter"],
@@ -40,13 +48,38 @@ export const clean = (s) =>
     .trim()
     .replace(/^(het|de|een) /, "")
     .replace(/[^a-z0-9]/g, "");
+// Houd twee richtingen van een feit uit elkaar, ook bij een kleine categorie.
+export function deal(items) {
+  const first = [], reverse = [], seen = new Set();
+  for (const q of items) {
+    (seen.has(q.fact) ? reverse : first).push(q);
+    seen.add(q.fact);
+  }
+  return first.concat(reverse);
+}
 export function daily(date) {
   let seed = Number(date.replaceAll("-", "")) + 101;
-  return bank
-    .map((item) => ({ item, r: (seed = (seed * 16807) % 2147483647) }))
-    .sort((a, b) => a.r - b.r)
-    .slice(0, 10)
-    .map((p) => p.item);
+  const draw = () => (seed = (seed * 16807) % 2147483647);
+  const items = bank.map(item => ({ item, r: draw() }))
+    .sort((a, b) => a.r - b.r).map(p => p.item);
+  return deal(items).slice(0, 10).map(item => {
+    const choices = [...item.choices];
+    for (let i = choices.length - 1; i > 0; i--) {
+      const j = draw() % (i + 1);
+      [choices[i], choices[j]] = [choices[j], choices[i]];
+    }
+    return { ...item, choices, truth: draw() % 2, position: draw() % 4 };
+  });
+}
+function matches(item, value) {
+  const options = [item.a, ...item.alts, ...(alternatives[item.a] || [])];
+  if (/^-?\d+$/.test(item.a))
+    return /^[+−-]?\d+$/.test(value) && Number(value.replace("−", "-")) === Number(item.a);
+  const short = item.a.replace(/ \(\d{4}\)$/, "");
+  if (short !== item.a) options.push(short);
+  if (/^(Wie componeerde|Wie regisseerde)/.test(item.q))
+    options.push(item.a.split(" ").at(-1));
+  return options.some(a => clean(a) === clean(value));
 }
 export function quiz(g) {
   let dailyMode = g.mode === "Daily Challenge",
@@ -56,7 +89,7 @@ export function quiz(g) {
     source = bank.filter(
       (q) => dailyMode || !topics.includes(g.topic) || q.topic === g.topic,
     ),
-    queue = dailyMode ? daily(day()) : shuffle(source),
+    queue = dailyMode ? daily(day()) : deal(shuffle(source)),
     lives = 3,
     score = 0,
     streak = 0,
@@ -70,7 +103,7 @@ export function quiz(g) {
     if (g.rounds === total || !lives || (speed && g.now() >= end))
       return finish();
     if (!queue.length) {
-      queue = shuffle(source);
+      queue = deal(shuffle(source));
       return g.show(() =>
         box(
           "<h2>Alle vragen gehad</h2>" +
@@ -87,7 +120,7 @@ export function quiz(g) {
       tf = form === "Waar of niet waar",
       open = form === "Open",
       opts = dailyMode ? item.choices : shuffle(item.choices),
-      claim = (dailyMode ? g.rounds % 2 : Math.random() < 0.5)
+      claim = (dailyMode ? item.truth : Math.random() < 0.5)
         ? item.a
         : opts[0],
       choices = tf
@@ -96,7 +129,8 @@ export function quiz(g) {
           ? [...opts.slice(0, 3)]
           : shuffle([item.a, ...opts.slice(0, 3)]);
     if (dailyMode && !tf)
-      choices.splice((g.rounds * 3 + item.q.length) % 4, 0, item.a);
+      choices.splice(item.position, 0, item.a);
+    let deadline = end;
     let correctAnswer = tf ? (claim === item.a ? "Waar" : "Niet waar") : item.a,
       settled = false;
     g.show(
@@ -119,7 +153,8 @@ export function quiz(g) {
             "</h2>" +
             (tf ? "<p>Voorgesteld antwoord · " + E(claim) + "</p>" : "") +
             (open
-              ? I("Antwoord", "reply") +
+              ? (item.hint ? "<small>Hint · " + E(item.a.replace(/(\p{L})\p{L}+/gu, (_, first) => first + "…")) + "</small>" : "") +
+                I("Antwoord", "reply") +
                 B("Controleer", () => answer(val("reply")), "primary")
               : choices.map((c) => B(E(c), () => answer(c))).join("")) +
             '<div id="feedback"></div>',
@@ -129,7 +164,7 @@ export function quiz(g) {
     );
     if (open)
       $("#reply").onkeydown = (e) => {
-        if (e.key === "Enter") answer(val("reply"));
+        if (e.key === "Enter" && !e.isComposing && !e.repeat) answer(val("reply"));
       };
     if (speed)
       g.tick = (t) => {
@@ -143,18 +178,17 @@ export function quiz(g) {
           }
         }
       };
-    else g.timer(dailyMode ? 20 : g.seconds, () => answer(null));
+    else deadline = g.timer(dailyMode ? 20 : g.seconds, () => answer(null));
     function answer(v) {
       if (settled) return;
+      if (g.now() >= deadline) {
+        if (speed) return finish();
+        v = null;
+      }
+      if (open && v === "") return $("#reply").focus();
       settled = true;
       g.tick = null;
-      let ok =
-        v !== null &&
-        (open && !/^-?\d+$/.test(item.a)
-          ? [item.a, ...item.alts, ...(alternatives[item.a] || [])].some(
-              (a) => clean(a) === clean(v),
-            )
-          : correctAnswer === v);
+      const ok = v !== null && (open ? matches(item, v) : correctAnswer === v);
       g.rounds++;
       fx(ok ? "good" : "bad");
       if (ok) {

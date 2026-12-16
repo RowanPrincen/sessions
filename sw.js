@@ -1,5 +1,5 @@
 const prefix = "sessions-" + self.registration.scope + "-",
-  cache = prefix + "1.0.2";
+  cache = prefix + "1.0.3";
 const files = [
   "./",
   "index.html",
